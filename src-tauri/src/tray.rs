@@ -1,5 +1,6 @@
 use crate::AppState;
 use std::sync::atomic::Ordering;
+use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -10,6 +11,39 @@ pub const TRAY_ID: &str = "main-tray";
 pub const MAIN_WINDOW_LABEL: &str = "main";
 
 const TRAY_ICON_BYTES: &[u8] = include_bytes!("../icons/tray-icon.png");
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Disables Windows DWM show/hide fade/zoom animations so the tray popover appears in <10ms.
+pub fn configure_instant_window(window: &WebviewWindow) {
+    #[cfg(windows)]
+    {
+        use std::ffi::c_void;
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED};
+
+        if let Ok(hwnd) = window.hwnd() {
+            let disable: i32 = 1;
+            unsafe {
+                let _ = DwmSetWindowAttribute(
+                    HWND(hwnd.0),
+                    DWMWA_TRANSITIONS_FORCEDISABLED,
+                    &disable as *const i32 as *const c_void,
+                    std::mem::size_of::<i32>() as u32,
+                );
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = window;
+    }
+}
 
 pub fn setup_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let show_item = MenuItem::with_id(app, "show", "Abrir Process Tracker", true, None::<&str>)?;
@@ -32,13 +66,9 @@ pub fn setup_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             }
             "new_process" => {
                 show_popover(app, false);
-                let app_clone = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(std::time::Duration::from_millis(180)).await;
-                    if let Some(win) = app_clone.get_webview_window(MAIN_WINDOW_LABEL) {
-                        let _ = win.emit("open-new-process-modal", ());
-                    }
-                });
+                if let Some(win) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+                    let _ = win.emit("open-new-process-modal", ());
+                }
             }
             "pause_all" => {
                 let state = app.state::<AppState>();
@@ -60,7 +90,7 @@ pub fn setup_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
             tauri_plugin_positioner::on_tray_event(app, &event);
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
-                button_state: MouseButtonState::Up,
+                button_state: MouseButtonState::Down,
                 ..
             } = event
             {
@@ -99,22 +129,7 @@ pub fn attach_window_handlers(app: &AppHandle, window: &WebviewWindow) {
                 && !state.suppress_blur.load(Ordering::Relaxed)
                 && !state.quitting.load(Ordering::Relaxed)
             {
-                // Tiny delay avoids race with tray icon click toggling
-                let app_c = app_handle.clone();
-                tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(std::time::Duration::from_millis(90)).await;
-                    let st = app_c.state::<AppState>();
-                    if !st.pinned.load(Ordering::Relaxed)
-                        && !st.suppress_blur.load(Ordering::Relaxed)
-                        && !st.quitting.load(Ordering::Relaxed)
-                    {
-                        if let Some(w) = app_c.get_webview_window(MAIN_WINDOW_LABEL) {
-                            if !w.is_focused().unwrap_or(false) && w.is_visible().unwrap_or(false) {
-                                hide_popover(&app_c);
-                            }
-                        }
-                    }
-                });
+                hide_popover(&app_handle);
             }
         }
         _ => {}
@@ -146,6 +161,7 @@ fn ensure_main_window(app: &AppHandle) -> Option<WebviewWindow> {
 
     match builder.build() {
         Ok(win) => {
+            configure_instant_window(&win);
             attach_window_handlers(app, &win);
             Some(win)
         }
@@ -157,11 +173,17 @@ fn ensure_main_window(app: &AppHandle) -> Option<WebviewWindow> {
 }
 
 pub fn toggle_popover(app: &AppHandle) {
+    let state = app.state::<AppState>();
     if let Some(win) = app.get_webview_window(MAIN_WINDOW_LABEL) {
         if win.is_visible().unwrap_or(false) {
             hide_popover(app);
             return;
         }
+    }
+    // If clicking the tray icon just triggered blur-hide milliseconds ago, treat this click as close
+    let elapsed = now_ms().saturating_sub(state.last_hidden_ms.load(Ordering::Relaxed));
+    if elapsed < 260 {
+        return;
     }
     show_popover(app, true);
 }
@@ -182,15 +204,21 @@ pub fn show_popover(app: &AppHandle, anchor_to_tray: bool) {
                 let _ = win.move_window(Position::BottomRight);
             }
         }
+        if win.is_minimized().unwrap_or(false) {
+            let _ = win.unminimize();
+        }
         let _ = win.show();
-        let _ = win.unminimize();
         let _ = win.set_focus();
     }
 }
 
 pub fn hide_popover(app: &AppHandle) {
+    let state = app.state::<AppState>();
     if let Some(win) = app.get_webview_window(MAIN_WINDOW_LABEL) {
-        let _ = win.hide();
+        if win.is_visible().unwrap_or(false) {
+            state.last_hidden_ms.store(now_ms(), Ordering::Relaxed);
+            let _ = win.hide();
+        }
     }
     schedule_idle_unload(app);
 }

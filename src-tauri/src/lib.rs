@@ -9,22 +9,27 @@ pub mod win32_job;
 
 use mcp_server::{start_mcp_http_server, McpServerHandle};
 use models::ProcessLogEvent;
-use process_manager::{ManagerEvent, ProcessManager};
+use process_manager::{list_wsl_distros, ManagerEvent, ProcessManager};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use storage::StorageService;
 use tauri::{Emitter, Manager, RunEvent};
 use tokio::sync::Mutex;
-use tray::{attach_window_handlers, setup_tray, show_popover, update_tray_tooltip, MAIN_WINDOW_LABEL};
+use tray::{
+    attach_window_handlers, configure_instant_window, setup_tray, show_popover,
+    update_tray_tooltip, MAIN_WINDOW_LABEL,
+};
 
 pub struct AppState {
     pub storage: Arc<StorageService>,
     pub process_manager: Arc<ProcessManager>,
     pub mcp_handle: Mutex<Option<McpServerHandle>>,
+    pub wsl_distros_cache: RwLock<Option<Vec<String>>>,
     pub pinned: AtomicBool,
     pub suppress_blur: AtomicBool,
     pub quitting: AtomicBool,
     pub idle_generation: AtomicU64,
+    pub last_hidden_ms: AtomicU64,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -40,10 +45,12 @@ pub fn run() {
         storage: Arc::clone(&storage),
         process_manager: Arc::clone(&process_manager),
         mcp_handle: Mutex::new(None),
+        wsl_distros_cache: RwLock::new(None),
         pinned: AtomicBool::new(false),
         suppress_blur: AtomicBool::new(false),
         quitting: AtomicBool::new(false),
         idle_generation: AtomicU64::new(0),
+        last_hidden_ms: AtomicU64::new(0),
     };
 
     let app = tauri::Builder::default()
@@ -90,7 +97,18 @@ pub fn run() {
             setup_tray(&handle)?;
 
             if let Some(main_win) = handle.get_webview_window(MAIN_WINDOW_LABEL) {
+                configure_instant_window(&main_win);
                 attach_window_handlers(&handle, &main_win);
+            }
+
+            // Warm WSL distros cache in background so UI never blocks on wsl.exe
+            {
+                let app_wsl = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    let distros = list_wsl_distros().await;
+                    let st = app_wsl.state::<AppState>();
+                    *st.wsl_distros_cache.write().unwrap() = Some(distros);
+                });
             }
 
             // Connect process manager events -> Tauri frontend + tray tooltip

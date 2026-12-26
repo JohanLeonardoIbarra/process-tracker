@@ -159,7 +159,7 @@ pub struct AppSettings {
     pub mcp_enabled: bool,
     #[serde(default = "default_mcp_port")]
     pub mcp_port: u16,
-    #[serde(default = "default_true")]
+    #[serde(default = "default_false")]
     pub idle_unload_webview: bool,
     #[serde(default = "default_idle_secs")]
     pub idle_unload_secs: u64,
@@ -169,6 +169,10 @@ pub struct AppSettings {
 
 fn default_true() -> bool {
     true
+}
+
+fn default_false() -> bool {
+    false
 }
 
 pub fn default_mcp_port() -> u16 {
@@ -188,7 +192,7 @@ impl Default for AppSettings {
         Self {
             mcp_enabled: true,
             mcp_port: default_mcp_port(),
-            idle_unload_webview: true,
+            idle_unload_webview: false,
             idle_unload_secs: default_idle_secs(),
             default_shell: default_shell(),
         }

@@ -20,7 +20,7 @@ type ActiveModal = "none" | "new" | "history" | "mcp" | "logs";
 const DEFAULT_SETTINGS: AppSettings = {
   mcp_enabled: true,
   mcp_port: 47831,
-  idle_unload_webview: true,
+  idle_unload_webview: false,
   idle_unload_secs: 90,
   default_shell: "ps1",
 };
@@ -57,23 +57,23 @@ export default function App() {
 
   const refreshAll = useCallback(async () => {
     try {
-      const [procs, lib, cfg, mcp, isPinned, distros] = await Promise.all([
+      const [procs, lib, cfg, mcp, isPinned] = await Promise.all([
         api.listProcesses(),
         api.getLibrary(),
         api.getSettings(),
         api.getMcpStatus(),
         api.getPinned(),
-        api.getWslDistros(),
       ]);
       setProcesses(procs);
       setLibrary(lib);
       setSettings(cfg);
       setMcpStatus(mcp);
       setPinned(isPinned);
-      setWslDistros(distros);
     } catch (e) {
       showError(e);
     }
+    // Load WSL distros non-blocking so initial render is instant
+    api.getWslDistros().then(setWslDistros).catch(() => {});
   }, [showError]);
 
   useEffect(() => {

@@ -70,8 +70,13 @@ pub fn clear_process_logs(state: State<'_, AppState>, id: String) -> Result<(), 
 }
 
 #[tauri::command]
-pub async fn get_wsl_distros() -> Vec<String> {
-    list_wsl_distros().await
+pub async fn get_wsl_distros(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    if let Some(cached) = state.wsl_distros_cache.read().unwrap().clone() {
+        return Ok(cached);
+    }
+    let distros = list_wsl_distros().await;
+    *state.wsl_distros_cache.write().unwrap() = Some(distros.clone());
+    Ok(distros)
 }
 
 #[tauri::command]
