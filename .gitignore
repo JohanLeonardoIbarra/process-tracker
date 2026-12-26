@@ -5,8 +5,10 @@ release/
 src-tauri/target/
 src-tauri/gen/
 
-# Local duplicate agent links
+# Local duplicate agent links & Python bytecode
 .claude/
+__pycache__/
+*.pyc
 
 # Logs & OS files
 *.log
