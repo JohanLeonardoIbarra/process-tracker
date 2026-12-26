@@ -1,0 +1,89 @@
+{
+  "skills": {
+    "tauri-app-autostart": {
+      "commit": "ec476b097e46d9cc9a41dd0409efb9e2376fa059",
+      "computedHash": "5a14e1c020778d1c3c0d01df70706975e534bfd02e5009efaf7751e5e60efbe9",
+      "skillPath": "skills/tauri-app-autostart/SKILL.md",
+      "source": "full-stack-skills/tauri-skills",
+      "sourceType": "github"
+    },
+    "tauri-app-cli": {
+      "commit": "ec476b097e46d9cc9a41dd0409efb9e2376fa059",
+      "computedHash": "150967f7e71a2f3aea4de8cd12f78854d1eae31bbd132ea02cb6af7e120af7a3",
+      "skillPath": "skills/tauri-app-cli/SKILL.md",
+      "source": "full-stack-skills/tauri-skills",
+      "sourceType": "github"
+    },
+    "tauri-app-clipboard": {
+      "commit": "ec476b097e46d9cc9a41dd0409efb9e2376fa059",
+      "computedHash": "638bdca6f0ed8fdaacb835fc4c26609b7a4fb55a031a108a8909da4dab448417",
+      "skillPath": "skills/tauri-app-clipboard/SKILL.md",
+      "source": "full-stack-skills/tauri-skills",
+      "sourceType": "github"
+    },
+    "tauri-app-creator": {
+      "commit": "ec476b097e46d9cc9a41dd0409efb9e2376fa059",
+      "computedHash": "4b5baf862383361e2aed9aa4d6b5aedc19545e50f2703d361ddb75e15dabc6d9",
+      "skillPath": "skills/tauri-app-creator/SKILL.md",
+      "source": "full-stack-skills/tauri-skills",
+      "sourceType": "github"
+    },
+    "tauri-app-develop": {
+      "commit": "ec476b097e46d9cc9a41dd0409efb9e2376fa059",
+      "computedHash": "9913cadd005548b6bc054253e0cfb0833c7fbdb5cc2f259a6254fc636e8ce06c",
+      "skillPath": "skills/tauri-app-develop/SKILL.md",
+      "source": "full-stack-skills/tauri-skills",
+      "sourceType": "github"
+    },
+    "tauri-app-planning": {
+      "commit": "ec476b097e46d9cc9a41dd0409efb9e2376fa059",
+      "computedHash": "89fa3a3d7bdedf05c84b6fd22c77323ba184f980a8c6725fbe7cbb5d596b89a8",
+      "skillPath": "skills/tauri-app-planning/SKILL.md",
+      "source": "full-stack-skills/tauri-skills",
+      "sourceType": "github"
+    },
+    "tauri-app-process": {
+      "commit": "ec476b097e46d9cc9a41dd0409efb9e2376fa059",
+      "computedHash": "ee932a4b5be64e1a7599d1b027740380250e3d8ce7c8952dbfce0ca0948808b6",
+      "skillPath": "skills/tauri-app-process/SKILL.md",
+      "source": "full-stack-skills/tauri-skills",
+      "sourceType": "github"
+    },
+    "tauri-app-window-menu": {
+      "commit": "ec476b097e46d9cc9a41dd0409efb9e2376fa059",
+      "computedHash": "32546c76edaf8536c7dd8b4e3024c8205ada7481737c5754577b48a5b1bf3fcd",
+      "skillPath": "skills/tauri-app-window-menu/SKILL.md",
+      "source": "full-stack-skills/tauri-skills",
+      "sourceType": "github"
+    },
+    "tauri-app-window-state": {
+      "commit": "ec476b097e46d9cc9a41dd0409efb9e2376fa059",
+      "computedHash": "4304b673e5c1b06c0a12072888c23048dba81ce405afb3ebfd24391e4c8b3f49",
+      "skillPath": "skills/tauri-app-window-state/SKILL.md",
+      "source": "full-stack-skills/tauri-skills",
+      "sourceType": "github"
+    },
+    "tauri-build": {
+      "commit": "ec476b097e46d9cc9a41dd0409efb9e2376fa059",
+      "computedHash": "7625f3f4370d6c21c919c3e0a7e261d76e558b511a7cc079d205dcbdb7483b32",
+      "skillPath": "skills/tauri-build/SKILL.md",
+      "source": "full-stack-skills/tauri-skills",
+      "sourceType": "github"
+    },
+    "tauri-setup": {
+      "commit": "ec476b097e46d9cc9a41dd0409efb9e2376fa059",
+      "computedHash": "9b2da9cafa8e231bf795823f74172ece82702ac130033a915c19692cdcbd1b3d",
+      "skillPath": "skills/tauri-setup/SKILL.md",
+      "source": "full-stack-skills/tauri-skills",
+      "sourceType": "github"
+    },
+    "tauri-window": {
+      "commit": "ec476b097e46d9cc9a41dd0409efb9e2376fa059",
+      "computedHash": "0ee6b2891a4417cd4421c8ac0f7747761bd74be066fef7cf88188ed1b4a90596",
+      "skillPath": "skills/tauri-window/SKILL.md",
+      "source": "full-stack-skills/tauri-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

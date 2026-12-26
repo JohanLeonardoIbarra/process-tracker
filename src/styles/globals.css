@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+:root {
+  --pt-surface: #fafbfc;
+  --pt-white: #ffffff;
+  --pt-hover: #e3e9ed;
+  --pt-subtle: #e9edf1;
+  --pt-border: #dce2e7;
+  --pt-input-border: #8593a0;
+  --pt-btn-border: #c3ccd4;
+  --pt-ink: #17212b;
+  --pt-ink-secondary: #4b5965;
+  --pt-ink-muted: #5f6b76;
+  --pt-ink-disabled: #b4bec6;
+  --pt-accent: #0b5a62;
+  --pt-pause: #8f4700;
+  --pt-error: #a3241b;
+  --font-sans: "IBM Plex Sans", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", "Cascadia Code", Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: var(--pt-surface);
+  color: var(--pt-ink);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  user-select: none;
+}
+
+.font-mono-code {
+  font-family: var(--font-mono);
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid #0b5a62;
+  outline-offset: -2px;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c3ccd4;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #8593a0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
