@@ -1,6 +1,6 @@
 [package]
 name = "process-tracker"
-version = "0.2.0"
+version = "0.3.0"
 description = "Lightweight Windows tray micro-app for managing dev/test processes across PowerShell, WSL, and CMD with an embedded hybrid MCP server."
 authors = ["Process Tracker"]
 edition = "2021"
