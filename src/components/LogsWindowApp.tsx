@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { Search, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search, Terminal, X } from "lucide-react";
 import { api } from "../lib/tauri";
 import { parseAnsi, stripAnsi } from "../lib/ansi";
 import type { LogLine, LogStream, ManagedProcessSummary } from "../types/process";
@@ -144,24 +144,33 @@ const LogLineRow = memo(function LogLineRow({
 
 export function LogsWindowApp() {
   const [processes, setProcesses] = useState<ManagedProcessSummary[]>([]);
+  const [knownProcesses, setKnownProcesses] = useState<
+    Record<string, ManagedProcessSummary>
+  >({});
+  // Only processes explicitly clicked by the user appear as tabs
+  const [openTabIds, setOpenTabIds] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [lastKnownProcess, setLastKnownProcess] =
-    useState<ManagedProcessSummary | null>(null);
-  const [lines, setLines] = useState<LogLine[]>([]);
+  const [logsById, setLogsById] = useState<Record<string, LogLine[]>>({});
 
+  const [isMaximized, setIsMaximized] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [streamFilter, setStreamFilter] = useState<StreamFilter>("all");
 
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
   const [copied, setCopied] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const tabsScrollRef = useRef<HTMLDivElement | null>(null);
+  const tabItemRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const stickToBottomRef = useRef(true);
-  const selectedIdRef = useRef(selectedId);
-  selectedIdRef.current = selectedId;
+  const openTabIdsRef = useRef<string[]>(openTabIds);
+  openTabIdsRef.current = openTabIds;
 
   const showError = useCallback((err: unknown) => {
     setErrorMsg(
@@ -173,38 +182,127 @@ export function LogsWindowApp() {
     );
   }, []);
 
+  const handleCloseWindow = useCallback(() => {
+    try {
+      getCurrentWebviewWindow()
+        .close()
+        .catch(() => {});
+    } catch {
+      // Ignore
+    }
+  }, []);
+
+  const openOrFocusTab = useCallback((procId: string) => {
+    setOpenTabIds((prev) =>
+      prev.includes(procId) ? prev : [...prev, procId]
+    );
+    setSelectedId(procId);
+    stickToBottomRef.current = true;
+    api
+      .getProcessLogs(procId, MAX_LINES)
+      .then((initial) => {
+        setLogsById((prev) => ({ ...prev, [procId]: initial }));
+      })
+      .catch(() => {});
+  }, []);
+
+  const closeTab = useCallback(
+    (tabId: string) => {
+      setOpenTabIds((prev) => {
+        const idx = prev.indexOf(tabId);
+        if (idx === -1) return prev;
+        const next = prev.filter((id) => id !== tabId);
+
+        if (next.length === 0) {
+          setSelectedId(null);
+          handleCloseWindow();
+        } else {
+          setSelectedId((curr) => {
+            if (curr !== tabId) return curr;
+            const fallbackIdx = Math.min(idx, next.length - 1);
+            return next[fallbackIdx] ?? null;
+          });
+        }
+        return next;
+      });
+
+      setLogsById((prev) => {
+        if (!(tabId in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[tabId];
+        return copy;
+      });
+    },
+    [handleCloseWindow]
+  );
+
+  // Track window maximized state for restore/maximize icon
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    try {
+      const win = getCurrentWebviewWindow();
+      win.isMaximized().then(setIsMaximized).catch(() => {});
+      win
+        .onResized(() => {
+          win.isMaximized().then(setIsMaximized).catch(() => {});
+        })
+        .then((fn) => {
+          unlisten = fn;
+        })
+        .catch(() => {});
+    } catch {
+      // Ignore outside Tauri runtime
+    }
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, []);
+
+  const mergeKnownProcesses = useCallback((list: ManagedProcessSummary[]) => {
+    setProcesses(list);
+    setKnownProcesses((prev) => {
+      const next = { ...prev };
+      for (const p of list) {
+        next[p.id] = p;
+      }
+      return next;
+    });
+  }, []);
+
   useEffect(() => {
     let mounted = true;
 
     Promise.all([api.listProcesses(), api.getSelectedLogProcess()])
       .then(([list, backendSelected]) => {
         if (!mounted) return;
-        setProcesses(list);
-        setSelectedId((prev) => {
-          const candidate = backendSelected || prev;
-          if (candidate) return candidate;
-          return list[0]?.id ?? null;
-        });
+        mergeKnownProcesses(list);
+        if (backendSelected) {
+          openOrFocusTab(backendSelected);
+        }
       })
       .catch(showError);
 
     const unlistenProcs = api.onProcessesUpdated((list) => {
       if (!mounted) return;
-      setProcesses(list);
-      setSelectedId((prev) => prev ?? list[0]?.id ?? null);
+      mergeKnownProcesses(list);
     });
 
     const unlistenSelect = api.onLogsSelectProcess((procId) => {
       if (!mounted) return;
-      setSelectedId(procId);
+      openOrFocusTab(procId);
     });
 
     const unlistenLog = api.onProcessLog((ev) => {
       if (!mounted) return;
-      if (ev.process_id !== selectedIdRef.current) return;
-      setLines((prev) => {
-        const next = [...prev, ev.line];
-        return next.length > MAX_LINES ? next.slice(next.length - MAX_LINES) : next;
+      if (!openTabIdsRef.current.includes(ev.process_id)) return;
+      setLogsById((prev) => {
+        const existing = prev[ev.process_id] ?? [];
+        const next = [...existing, ev.line];
+        return {
+          ...prev,
+          [ev.process_id]:
+            next.length > MAX_LINES ? next.slice(next.length - MAX_LINES) : next,
+        };
       });
     });
 
@@ -214,67 +312,89 @@ export function LogsWindowApp() {
       unlistenSelect.then((fn) => fn());
       unlistenLog.then((fn) => fn());
     };
-  }, [showError]);
+  }, [mergeKnownProcesses, openOrFocusTab, showError]);
 
-  const liveProcess = useMemo(
-    () => (selectedId ? processes.find((p) => p.id === selectedId) ?? null : null),
-    [processes, selectedId]
+  // Tab strip overflow detection (hides native scrollbar, shows sleek chevrons only when overflowing)
+  const updateTabScrollButtons = useCallback(() => {
+    const el = tabsScrollRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 2);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+  }, []);
+
+  useEffect(() => {
+    updateTabScrollButtons();
+    const el = tabsScrollRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(updateTabScrollButtons);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [updateTabScrollButtons, openTabIds]);
+
+  // Keep active tab scrolled smoothly into view
+  useEffect(() => {
+    if (!selectedId) return;
+    const node = tabItemRefs.current[selectedId];
+    if (node) {
+      node.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+        inline: "nearest",
+      });
+    }
+    const t = setTimeout(updateTabScrollButtons, 220);
+    return () => clearTimeout(t);
+  }, [selectedId, openTabIds.length, updateTabScrollButtons]);
+
+  const scrollTabsBy = (delta: number) => {
+    tabsScrollRef.current?.scrollBy({ left: delta, behavior: "smooth" });
+  };
+
+  const handleTabsWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    const el = tabsScrollRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth) return;
+    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (delta !== 0) {
+      e.preventDefault();
+      el.scrollLeft += delta;
+      updateTabScrollButtons();
+    }
+  };
+
+  const liveById = useMemo(() => {
+    const map: Record<string, ManagedProcessSummary> = {};
+    for (const p of processes) map[p.id] = p;
+    return map;
+  }, [processes]);
+
+  const liveProcess = selectedId ? liveById[selectedId] ?? null : null;
+  const activeProcess = selectedId
+    ? liveProcess ?? knownProcesses[selectedId] ?? null
+    : null;
+  const isSelectedClosed = Boolean(selectedId && !liveProcess);
+  const lines = useMemo(
+    () => (selectedId ? logsById[selectedId] ?? [] : []),
+    [selectedId, logsById]
   );
 
-  useEffect(() => {
-    if (liveProcess) {
-      setLastKnownProcess(liveProcess);
-    }
-  }, [liveProcess]);
-
-  const activeProcess =
-    liveProcess ??
-    (lastKnownProcess && lastKnownProcess.id === selectedId
-      ? lastKnownProcess
-      : null);
-  const isSelectedClosed = Boolean(selectedId && !liveProcess);
+  const portSuffix =
+    liveProcess && liveProcess.detected_ports[0]
+      ? ` (:${liveProcess.detected_ports[0]})`
+      : "";
+  const headerTitle = activeProcess
+    ? `Logs — ${activeProcess.name}${portSuffix}`
+    : "Logs — Process Tracker";
 
   useEffect(() => {
-    const portSuffix =
-      liveProcess && liveProcess.detected_ports[0]
-        ? ` (:${liveProcess.detected_ports[0]})`
-        : "";
-    const title = activeProcess
-      ? `Logs — ${activeProcess.name}${portSuffix} · Process Tracker`
-      : "Logs · Process Tracker";
-    document.title = title;
+    document.title = headerTitle;
     try {
       getCurrentWebviewWindow()
-        .setTitle(title)
+        .setTitle(headerTitle)
         .catch(() => {});
     } catch {
       // Ignore outside Tauri runtime
     }
-  }, [activeProcess, liveProcess]);
-
-  useEffect(() => {
-    if (!selectedId) {
-      setLines([]);
-      return;
-    }
-
-    let cancelled = false;
-    stickToBottomRef.current = true;
-    setErrorMsg(null);
-
-    api
-      .getProcessLogs(selectedId, MAX_LINES)
-      .then((initial) => {
-        if (!cancelled) {
-          setLines(initial);
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedId]);
+  }, [headerTitle]);
 
   const { parsedRows, streamCounts } = useMemo(() => {
     const counts = { all: lines.length, stdout: 0, stderr: 0, system: 0 };
@@ -319,7 +439,7 @@ export function LogsWindowApp() {
     if (stickToBottomRef.current) {
       scrollToBottom();
     }
-  }, [filteredRows.length, scrollToBottom]);
+  }, [filteredRows.length, selectedId, scrollToBottom]);
 
   const handleViewportScroll = () => {
     const el = viewportRef.current;
@@ -335,13 +455,14 @@ export function LogsWindowApp() {
   }, []);
 
   const handleClearLogs = useCallback(async () => {
-    if (!selectedId || isSelectedClosed) {
-      setLines([]);
+    if (!selectedId) return;
+    if (isSelectedClosed) {
+      setLogsById((prev) => ({ ...prev, [selectedId]: [] }));
       return;
     }
     try {
       await api.clearProcessLogs(selectedId);
-      setLines([]);
+      setLogsById((prev) => ({ ...prev, [selectedId]: [] }));
     } catch (e) {
       showError(e);
     }
@@ -359,6 +480,28 @@ export function LogsWindowApp() {
     }
   };
 
+  const handleMinimize = () => {
+    try {
+      getCurrentWebviewWindow()
+        .minimize()
+        .catch(() => {});
+    } catch {
+      // Ignore
+    }
+  };
+
+  const handleToggleMaximize = () => {
+    try {
+      const win = getCurrentWebviewWindow();
+      win
+        .toggleMaximize()
+        .then(() => win.isMaximized().then(setIsMaximized))
+        .catch(() => {});
+    } catch {
+      // Ignore
+    }
+  };
+
   useEffect(() => {
     if (searchOpen) {
       requestAnimationFrame(() => {
@@ -368,7 +511,7 @@ export function LogsWindowApp() {
     }
   }, [searchOpen]);
 
-  // Keyboard shortcuts: Ctrl+F search bar, Esc close search, Home/End scroll, Ctrl+L clear, Ctrl+W close
+  // Keyboard shortcuts: Ctrl+F search bar, Esc close search, Home/End scroll, Ctrl+L clear, Ctrl+W close tab/window
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -390,12 +533,10 @@ export function LogsWindowApp() {
         handleClearLogs();
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "w") {
         e.preventDefault();
-        try {
-          getCurrentWebviewWindow()
-            .close()
-            .catch(() => {});
-        } catch {
-          // Ignore
+        if (selectedId) {
+          closeTab(selectedId);
+        } else {
+          handleCloseWindow();
         }
       } else if (!inInput && e.key === "Home") {
         e.preventDefault();
@@ -409,71 +550,244 @@ export function LogsWindowApp() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [searchOpen, closeSearch, handleClearLogs, scrollToTop, scrollToBottom]);
+  }, [
+    searchOpen,
+    selectedId,
+    closeSearch,
+    closeTab,
+    handleClearLogs,
+    handleCloseWindow,
+    scrollToTop,
+    scrollToBottom,
+  ]);
 
   const lineNumberDigits = Math.max(3, String(lines.length).length);
 
   return (
     <main
       aria-label="Visor de logs"
-      className="flex h-screen w-screen flex-col overflow-hidden bg-[#09090B] text-[#FAFAFA]"
+      className={`popover-frame flex h-screen w-screen flex-col overflow-hidden text-[#FAFAFA] ${
+        isMaximized ? "rounded-none" : "rounded-[24px]"
+      }`}
     >
-      {/* Top Bar: Process Tabs + Minimal Glass Actions */}
-      <nav
-        aria-label="Procesos monitoreados"
-        className="liquid-glass flex h-11 shrink-0 items-stretch justify-between gap-2 border-b border-white/[0.11] px-3"
-      >
-        <div className="flex min-w-0 flex-1 items-stretch gap-1 overflow-x-auto pt-1.5">
-          {processes.map((proc) => {
-            const isActive = proc.id === selectedId;
-            return (
-              <button
-                key={proc.id}
-                type="button"
-                onClick={() => setSelectedId(proc.id)}
-                title={`${proc.name} — ${proc.command}`}
-                aria-current={isActive ? "page" : undefined}
-                className={`flex max-w-[230px] shrink-0 items-center gap-2 rounded-none border border-b-0 px-3 text-[12px] transition-colors duration-[180ms] ${
-                  isActive
-                    ? "border-white/[0.14] bg-[#030304] font-medium text-[#FAFAFA] shadow-[inset_0_2px_0_#E4E4E7]"
-                    : "border-transparent bg-transparent text-[#A1A1AA] hover:bg-white/[0.06] hover:text-[#FAFAFA]"
-                }`}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`h-2 w-2 shrink-0 rounded-full ${getTabDotClass(
-                    proc,
-                    false
-                  )}`}
-                />
-                <span className="font-mono-code truncate">{proc.name}</span>
-              </button>
-            );
-          })}
+      {/* Custom Windows Title Bar */}
+      <header className="flex h-11 shrink-0 select-none items-center justify-between border-b border-white/[0.11] pl-4 pr-0">
+        <div
+          data-tauri-drag-region
+          onDoubleClick={handleToggleMaximize}
+          className="flex h-full min-w-0 flex-1 items-center gap-2 pr-3"
+        >
+          <Terminal
+            className="pointer-events-none h-4 w-4 shrink-0 text-[#E4E4E7]"
+            aria-hidden="true"
+          />
+          <span className="pointer-events-none truncate text-[14px] font-semibold leading-5 tracking-[-0.01em] text-[#FAFAFA]">
+            {headerTitle}
+          </span>
+        </div>
 
-          {isSelectedClosed && activeProcess && (
+        <div
+          className="flex h-full shrink-0 items-stretch"
+          aria-label="Controles de ventana de Windows"
+        >
+          <button
+            type="button"
+            onClick={handleMinimize}
+            aria-label="Minimizar ventana"
+            className="inline-flex h-full w-11 items-center justify-center rounded-none border-0 bg-transparent text-[#A1A1AA] hover:bg-white/10 hover:text-[#FAFAFA] transition-colors duration-[180ms]"
+          >
+            <svg
+              className="h-2.5 w-2.5"
+              viewBox="0 0 10 10"
+              fill="none"
+              aria-hidden="true"
+            >
+              <line
+                x1="0"
+                y1="5"
+                x2="10"
+                y2="5"
+                stroke="currentColor"
+                strokeWidth="1.1"
+              />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleMaximize}
+            aria-label={isMaximized ? "Restaurar ventana" : "Maximizar ventana"}
+            className="inline-flex h-full w-11 items-center justify-center rounded-none border-0 bg-transparent text-[#A1A1AA] hover:bg-white/10 hover:text-[#FAFAFA] transition-colors duration-[180ms]"
+          >
+            {isMaximized ? (
+              <svg
+                className="h-2.5 w-2.5"
+                viewBox="0 0 10 10"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M2.5 2.5V0.6H9.4V7.5H7.5"
+                  stroke="currentColor"
+                  strokeWidth="1.1"
+                />
+                <rect
+                  x="0.6"
+                  y="2.5"
+                  width="6.9"
+                  height="6.9"
+                  stroke="currentColor"
+                  strokeWidth="1.1"
+                />
+              </svg>
+            ) : (
+              <svg
+                className="h-2.5 w-2.5"
+                viewBox="0 0 10 10"
+                fill="none"
+                aria-hidden="true"
+              >
+                <rect
+                  x="0.6"
+                  y="0.6"
+                  width="8.8"
+                  height="8.8"
+                  stroke="currentColor"
+                  strokeWidth="1.1"
+                />
+              </svg>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCloseWindow}
+            aria-label="Cerrar ventana"
+            className="inline-flex h-full w-11 items-center justify-center rounded-none border-0 bg-transparent text-[#A1A1AA] hover:bg-[#C42B1C] hover:text-white transition-colors duration-[180ms]"
+          >
+            <svg
+              className="h-2.5 w-2.5"
+              viewBox="0 0 10 10"
+              fill="none"
+              aria-hidden="true"
+            >
+              <line
+                x1="1"
+                y1="1"
+                x2="9"
+                y2="9"
+                stroke="currentColor"
+                strokeWidth="1.1"
+              />
+              <line
+                x1="9"
+                y1="1"
+                x2="1"
+                y2="9"
+                stroke="currentColor"
+                strokeWidth="1.1"
+              />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      {/* Toolbar: Scrollbar-free Closable Log Tabs + Copiar & Limpiar */}
+      <nav
+        aria-label="Pestañas de logs abiertas"
+        className="flex shrink-0 items-center justify-between gap-3 border-b border-white/[0.11] bg-white/[0.03] px-4 py-2"
+      >
+        <div className="relative flex min-w-0 flex-1 items-center">
+          {canScrollLeft && (
             <button
               type="button"
-              aria-current="page"
-              className="flex max-w-[230px] shrink-0 items-center gap-2 rounded-none border border-b-0 border-white/[0.14] bg-[#030304] px-3 text-[12px] font-medium text-[#A1A1AA] shadow-[inset_0_2px_0_rgba(255,255,255,0.28)]"
+              onClick={() => scrollTabsBy(-180)}
+              aria-label="Desplazar pestañas a la izquierda"
+              className="z-10 mr-1 inline-flex h-7 w-6 shrink-0 items-center justify-center rounded-none border border-white/[0.11] bg-[#141418]/90 text-[#A1A1AA] hover:bg-white/10 hover:text-[#FAFAFA] transition-colors"
             >
-              <span
-                aria-hidden="true"
-                className="h-2 w-2 shrink-0 rounded-full bg-[#A1A1AA]"
-              />
-              <span className="font-mono-code truncate">
-                {activeProcess.name}
-              </span>
-              <span className="shrink-0 border border-white/[0.11] bg-white/[0.06] px-1 text-[10px] text-[#A1A1AA]">
-                cerrado
-              </span>
+              <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           )}
 
-          {processes.length === 0 && !activeProcess && (
-            <div className="flex items-center px-2 text-[12px] text-[#A1A1AA]">
-              Sin procesos activos
-            </div>
+          <div
+            ref={tabsScrollRef}
+            onScroll={updateTabScrollButtons}
+            onWheel={handleTabsWheel}
+            className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto scroll-smooth"
+          >
+            {openTabIds.map((tabId) => {
+              const live = liveById[tabId] ?? null;
+              const proc = live ?? knownProcesses[tabId] ?? null;
+              const closed = !live;
+              const isActive = tabId === selectedId;
+              const label = proc?.name ?? tabId.slice(0, 8);
+
+              return (
+                <div
+                  key={tabId}
+                  ref={(node) => {
+                    tabItemRefs.current[tabId] = node;
+                  }}
+                  onAuxClick={(e) => {
+                    if (e.button === 1) {
+                      e.preventDefault();
+                      closeTab(tabId);
+                    }
+                  }}
+                  className={`group flex max-w-[230px] shrink-0 items-center rounded-none border transition-colors duration-[180ms] ${
+                    isActive
+                      ? "border-white/[0.18] bg-white/[0.12] text-[#FAFAFA]"
+                      : "border-white/[0.06] bg-white/[0.02] text-[#A1A1AA] hover:border-white/[0.12] hover:bg-white/[0.06] hover:text-[#FAFAFA]"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stickToBottomRef.current = true;
+                      setSelectedId(tabId);
+                    }}
+                    title={proc ? `${proc.name} — ${proc.command}` : label}
+                    aria-current={isActive ? "page" : undefined}
+                    className="flex min-w-0 flex-1 items-center gap-2 border-0 bg-transparent py-1 pl-2.5 pr-1.5 text-left text-[12px] font-medium text-inherit focus-visible:outline-none"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`h-2 w-2 shrink-0 rounded-full ${getTabDotClass(
+                        proc,
+                        closed
+                      )}`}
+                    />
+                    <span className="font-mono-code truncate">{label}</span>
+                    {closed && (
+                      <span className="shrink-0 border border-white/[0.11] bg-white/[0.06] px-1 text-[10px] font-normal text-[#A1A1AA]">
+                        cerrado
+                      </span>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => closeTab(tabId)}
+                    title={`Cerrar pestaña ${label}`}
+                    aria-label={`Cerrar pestaña ${label}`}
+                    className="mr-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-none border-0 bg-transparent text-[#A1A1AA]/75 opacity-70 hover:bg-white/10 hover:text-[#FAFAFA] hover:opacity-100 group-hover:opacity-100 transition-colors"
+                  >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
+          {canScrollRight && (
+            <button
+              type="button"
+              onClick={() => scrollTabsBy(180)}
+              aria-label="Desplazar pestañas a la derecha"
+              className="z-10 ml-1 inline-flex h-7 w-6 shrink-0 items-center justify-center rounded-none border border-white/[0.11] bg-[#141418]/90 text-[#A1A1AA] hover:bg-white/10 hover:text-[#FAFAFA] transition-colors"
+            >
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
           )}
         </div>
 
@@ -641,7 +955,7 @@ export function LogsWindowApp() {
       >
         {!activeProcess ? (
           <div className="flex h-full items-center justify-center px-6 text-center text-[12px] text-[#A1A1AA] select-none">
-            Sin proceso seleccionado
+            Haz clic en un proceso del popup para abrir sus logs
           </div>
         ) : lines.length === 0 ? (
           <div className="flex h-full items-center justify-center px-6 text-center text-[12px] text-[#A1A1AA] select-none">
@@ -673,6 +987,18 @@ export function LogsWindowApp() {
           </div>
         )}
       </div>
+
+      {/* Status Bar */}
+      <footer className="flex shrink-0 items-center justify-between border-t border-white/[0.11] bg-white/[0.02] px-4 py-2">
+        <span className="font-mono-code text-[12px] leading-4 tabular-nums text-[#A1A1AA]">
+          UTF-8 · LF · Stream en vivo
+        </span>
+        <span className="font-mono-code text-[12px] leading-4 tabular-nums text-[#E4E4E7]">
+          {filteredRows.length === lines.length
+            ? `${lines.length} ${lines.length === 1 ? "línea" : "líneas"}`
+            : `${filteredRows.length} / ${lines.length} líneas`}
+        </span>
+      </footer>
     </main>
   );
 }

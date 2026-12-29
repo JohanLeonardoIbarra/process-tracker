@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <defs>
+    <!-- Obsidian Liquid Glass base gradient -->
+    <linearGradient id="obsidianBg" x1="48" y1="24" x2="464" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#28282F" />
+      <stop offset="45%" stop-color="#111115" />
+      <stop offset="100%" stop-color="#050507" />
+    </linearGradient>
+
+    <!-- Soft top-left specular glass sheen -->
+    <radialGradient id="glassSheen" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(132 82) rotate(42) scale(340 240)">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.18" />
+      <stop offset="55%" stop-color="#E4E4E7" stop-opacity="0.04" />
+      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Subtle emerald ambient glow matching active process dots -->
+    <radialGradient id="greenGlow" cx="388" cy="338" r="102" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#30D158" stop-opacity="0.48" />
+      <stop offset="48%" stop-color="#30D158" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#30D158" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Specular rim stroke gradient -->
+    <linearGradient id="rimStroke" x1="256" y1="24" x2="256" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34" />
+      <stop offset="30%" stop-color="#FFFFFF" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.09" />
+    </linearGradient>
+
+    <!-- Crisp metallic white-silver letter gradient (Inter / JetBrains Mono) -->
+    <linearGradient id="letterFill" x1="256" y1="150" x2="256" y2="364" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="66%" stop-color="#E4E4E7" />
+      <stop offset="100%" stop-color="#BCBCC6" />
+    </linearGradient>
+
+    <!-- Flat luminous emerald status dot (#30D158) -->
+    <linearGradient id="dotFill" x1="388" y1="312" x2="388" y2="364" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4BE271" />
+      <stop offset="55%" stop-color="#30D158" />
+      <stop offset="100%" stop-color="#26B84B" />
+    </linearGradient>
+
+    <clipPath id="squircleClip">
+      <rect x="24" y="24" width="464" height="464" rx="112" />
+    </clipPath>
+  </defs>
+
+  <!-- Main Obsidian Liquid Glass Squircle -->
+  <g clip-path="url(#squircleClip)">
+    <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#obsidianBg)" />
+    <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#glassSheen)" />
+
+    <!-- Subtle inner terminal panel hairline -->
+    <rect x="54" y="54" width="404" height="404" rx="84" fill="#030304" fill-opacity="0.50" stroke="#FFFFFF" stroke-opacity="0.09" stroke-width="2" />
+
+    <!-- Ambient glow behind active emerald dot -->
+    <circle cx="388" cy="338" r="102" fill="url(#greenGlow)" />
+
+    <!-- Geometric 'P' (Inter / JetBrains Mono proportions) -->
+    <path
+      fill-rule="evenodd"
+      clip-rule="evenodd"
+      d="M104 150H179C219 150 245 176 245 215C245 254 219 280 179 280H148V364H104V150ZM148 189V241H177C194 241 203 231 203 215C203 199 194 189 177 189H148Z"
+      fill="url(#letterFill)"
+    />
+
+    <!-- Geometric 'T' (matching stroke weights & sharp terminals) -->
+    <path
+      d="M264 150H404V189H356V364H312V189H264V150Z"
+      fill="url(#letterFill)"
+    />
+
+    <!-- Active Process Emerald Status Dot (#30D158) -->
+    <circle cx="388" cy="338" r="26" fill="url(#dotFill)" />
+  </g>
+
+  <!-- Specular outer rim -->
+  <rect x="27" y="27" width="458" height="458" rx="109" stroke="url(#rimStroke)" stroke-width="6" />
+</svg>

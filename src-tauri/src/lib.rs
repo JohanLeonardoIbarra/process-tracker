@@ -16,7 +16,7 @@ use storage::StorageService;
 use tauri::{Emitter, Manager, RunEvent};
 use tokio::sync::Mutex;
 use tray::{
-    attach_window_handlers, configure_instant_window, setup_tray, show_popover,
+    apply_app_icon, attach_window_handlers, configure_instant_window, setup_tray, show_popover,
     update_tray_tooltip, LOGS_WINDOW_LABEL, MAIN_WINDOW_LABEL,
 };
 
@@ -29,6 +29,7 @@ pub struct AppState {
     pub logs_window_lock: Mutex<()>,
     pub pinned: AtomicBool,
     pub suppress_blur: AtomicBool,
+    pub suppress_blur_until_ms: AtomicU64,
     pub quitting: AtomicBool,
     pub idle_generation: AtomicU64,
     pub last_hidden_ms: AtomicU64,
@@ -52,6 +53,7 @@ pub fn run() {
         logs_window_lock: Mutex::new(()),
         pinned: AtomicBool::new(false),
         suppress_blur: AtomicBool::new(false),
+        suppress_blur_until_ms: AtomicU64::new(0),
         quitting: AtomicBool::new(false),
         idle_generation: AtomicU64::new(0),
         last_hidden_ms: AtomicU64::new(0),
@@ -94,6 +96,7 @@ pub fn run() {
             commands::hide_window,
             commands::open_logs_window,
             commands::get_selected_log_process,
+            commands::resize_popover_height,
             commands::quit_app,
             commands::get_mcp_status,
         ])
@@ -103,6 +106,7 @@ pub fn run() {
             setup_tray(&handle)?;
 
             if let Some(main_win) = handle.get_webview_window(MAIN_WINDOW_LABEL) {
+                apply_app_icon(&main_win);
                 configure_instant_window(&main_win);
                 attach_window_handlers(&handle, &main_win);
             }

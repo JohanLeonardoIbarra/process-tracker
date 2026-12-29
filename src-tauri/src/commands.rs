@@ -6,7 +6,8 @@ use crate::models::{
 };
 use crate::process_manager::list_wsl_distros;
 use crate::tray::{
-    graceful_quit, hide_popover, open_logs_window as open_logs_win, MAIN_WINDOW_LABEL,
+    graceful_quit, hide_popover, open_logs_window as open_logs_win,
+    resize_popover_height as resize_popover_h, MAIN_WINDOW_LABEL,
 };
 use crate::AppState;
 use std::sync::atomic::Ordering;
@@ -242,6 +243,11 @@ pub async fn open_logs_window(
 #[tauri::command]
 pub fn get_selected_log_process(state: State<'_, AppState>) -> Option<String> {
     state.selected_log_process_id.read().unwrap().clone()
+}
+
+#[tauri::command]
+pub async fn resize_popover_height(app: AppHandle, height: f64) -> Result<(), String> {
+    resize_popover_h(&app, height)
 }
 
 #[tauri::command]

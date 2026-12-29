@@ -26,6 +26,7 @@ interface LaunchProcessModalProps {
   folders: CommandFolder[];
   wslDistros: string[];
   editingCommand: SavedCommand | null;
+  onNaturalHeightChange?: (height: number) => void;
   onClose: () => void;
   onLaunch: (
     req: StartProcessRequest,
@@ -49,6 +50,7 @@ export function LaunchProcessModal({
   folders,
   wslDistros,
   editingCommand,
+  onNaturalHeightChange,
   onClose,
   onLaunch,
   onSaveOnly,
@@ -67,8 +69,28 @@ export function LaunchProcessModal({
 
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const fieldsRef = useRef<HTMLDivElement | null>(null);
+  const footerRef = useRef<HTMLDivElement | null>(null);
 
   const isEditing = Boolean(editingCommand);
+
+  // Measure the creation/edit form's natural content height (matches design syncPopoverMinHeight)
+  useEffect(() => {
+    if (!onNaturalHeightChange) return;
+    const measure = () => {
+      const topH = fieldsRef.current?.offsetHeight ?? 0;
+      const footH = footerRef.current?.offsetHeight ?? 0;
+      if (topH > 0 && footH > 0) {
+        // p-4 (32px) + gap-3 (12px) = 44px
+        onNaturalHeightChange(Math.ceil(topH + footH + 44));
+      }
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (fieldsRef.current) ro.observe(fieldsRef.current);
+    if (footerRef.current) ro.observe(footerRef.current);
+    return () => ro.disconnect();
+  }, [onNaturalHeightChange, open, shell, folderId, error, isEditing]);
 
   // Sync fields whenever overlay opens or editing target changes
   useEffect(() => {
@@ -232,7 +254,7 @@ export function LaunchProcessModal({
           onSubmit={handleSubmit}
           className="flex min-h-full flex-col justify-between gap-3 p-4"
         >
-          <div className="flex flex-col gap-3.5">
+          <div ref={fieldsRef} className="flex flex-col gap-3.5">
             {/* Title aligned with the persistent Nuevo/Cerrar toggle at z-40 */}
             <div
               data-tauri-drag-region
@@ -435,7 +457,10 @@ export function LaunchProcessModal({
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 border-t border-white/[0.11] pt-3">
+          <div
+            ref={footerRef}
+            className="flex items-center justify-end gap-2 border-t border-white/[0.11] pt-3"
+          >
             {!isEditing && (
               <button
                 type="button"

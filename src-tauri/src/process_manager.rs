@@ -190,7 +190,7 @@ impl ProcessManager {
             return Err("El comando no puede estar vacío".to_string());
         }
 
-        let name = req
+        let base_name = req
             .name
             .as_deref()
             .map(str::trim)
@@ -214,34 +214,37 @@ impl ProcessManager {
         let now = Utc::now().to_rfc3339();
         let id = Uuid::new_v4().to_string();
 
-        let entry = ManagedProcessEntry {
-            id: id.clone(),
-            name: name.clone(),
-            command: command.clone(),
-            shell: req.shell,
-            cwd: cwd.clone(),
-            wsl_distro: wsl_distro.clone(),
-            port_hint: req.port_hint,
-            env: req.env,
-            source: req.source,
-            saved_command_id: req.saved_command_id.clone(),
-            status: ProcessStatus::Paused,
-            exit_code: None,
-            pid: None,
-            wsl_pgid: None,
-            detected_ports: Vec::new(),
-            started_at: None,
-            updated_at: now,
-            generation: 0,
-            job: None,
-            logs: VecDeque::with_capacity(128),
-        };
+        {
+            let mut guard = self.entries.write().unwrap();
+            let unique_name = deduplicate_active_name(&base_name, &guard);
+            let entry = ManagedProcessEntry {
+                id: id.clone(),
+                name: unique_name,
+                command: command.clone(),
+                shell: req.shell,
+                cwd: cwd.clone(),
+                wsl_distro: wsl_distro.clone(),
+                port_hint: req.port_hint,
+                env: req.env,
+                source: req.source,
+                saved_command_id: req.saved_command_id.clone(),
+                status: ProcessStatus::Paused,
+                exit_code: None,
+                pid: None,
+                wsl_pgid: None,
+                detected_ports: Vec::new(),
+                started_at: None,
+                updated_at: now,
+                generation: 0,
+                job: None,
+                logs: VecDeque::with_capacity(128),
+            };
+            guard.insert(0, entry);
+        }
 
-        self.entries.write().unwrap().insert(0, entry);
-
-        // Record in history & saved command usage
+        // Record clean base name in history & saved command usage
         self.storage.record_history(
-            &name,
+            &base_name,
             &command,
             req.shell,
             cwd.as_deref(),
@@ -759,6 +762,25 @@ impl ProcessManager {
     }
 }
 
+fn deduplicate_active_name(base_name: &str, existing: &[ManagedProcessEntry]) -> String {
+    let exists = |candidate: &str| {
+        existing
+            .iter()
+            .any(|e| e.name.to_lowercase() == candidate.to_lowercase())
+    };
+    if !exists(base_name) {
+        return base_name.to_string();
+    }
+    let mut n: usize = 2;
+    loop {
+        let candidate = format!("{base_name} ({n})");
+        if !exists(&candidate) {
+            return candidate;
+        }
+        n += 1;
+    }
+}
+
 fn build_shell_command(
     shell: ShellType,
     command: &str,
@@ -934,6 +956,49 @@ mod tests {
     fn pick_free_port() -> u16 {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         listener.local_addr().unwrap().port()
+    }
+
+    fn dummy_entry(name: &str) -> ManagedProcessEntry {
+        ManagedProcessEntry {
+            id: Uuid::new_v4().to_string(),
+            name: name.to_string(),
+            command: "echo hi".to_string(),
+            shell: ShellType::Ps1,
+            cwd: None,
+            wsl_distro: None,
+            port_hint: None,
+            env: HashMap::new(),
+            source: LaunchSource::Ui,
+            saved_command_id: None,
+            status: ProcessStatus::Running,
+            exit_code: None,
+            pid: None,
+            wsl_pgid: None,
+            detected_ports: Vec::new(),
+            started_at: None,
+            updated_at: Utc::now().to_rfc3339(),
+            generation: 1,
+            job: None,
+            logs: VecDeque::new(),
+        }
+    }
+
+    #[test]
+    fn test_deduplicate_active_name() {
+        let mut entries: Vec<ManagedProcessEntry> = Vec::new();
+        assert_eq!(deduplicate_active_name("api", &entries), "api");
+
+        entries.push(dummy_entry("api"));
+        assert_eq!(deduplicate_active_name("api", &entries), "api (2)");
+        assert_eq!(deduplicate_active_name("API", &entries), "API (2)");
+
+        entries.push(dummy_entry("api (2)"));
+        assert_eq!(deduplicate_active_name("api", &entries), "api (3)");
+
+        // Removing the second allows reusing "(2)"
+        entries.remove(1);
+        entries.push(dummy_entry("api (3)"));
+        assert_eq!(deduplicate_active_name("api", &entries), "api (2)");
     }
 
     #[tokio::test]

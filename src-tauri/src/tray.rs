@@ -12,6 +12,13 @@ pub const MAIN_WINDOW_LABEL: &str = "main";
 pub const LOGS_WINDOW_LABEL: &str = "logs";
 
 const TRAY_ICON_BYTES: &[u8] = include_bytes!("../icons/tray-icon.png");
+const APP_ICON_BYTES: &[u8] = include_bytes!("../icons/128x128@2x.png");
+
+pub fn apply_app_icon(window: &WebviewWindow) {
+    if let Ok(icon) = Image::from_bytes(APP_ICON_BYTES) {
+        let _ = window.set_icon(icon);
+    }
+}
 
 fn now_ms() -> u64 {
     SystemTime::now()
@@ -126,10 +133,39 @@ pub fn attach_window_handlers(app: &AppHandle, window: &WebviewWindow) {
         }
         WindowEvent::Focused(false) => {
             let state = app_handle.state::<AppState>();
-            if !state.pinned.load(Ordering::Relaxed)
-                && !state.suppress_blur.load(Ordering::Relaxed)
-                && !state.quitting.load(Ordering::Relaxed)
+            if state.pinned.load(Ordering::Relaxed)
+                || state.suppress_blur.load(Ordering::Relaxed)
+                || state.quitting.load(Ordering::Relaxed)
+                || now_ms() < state.suppress_blur_until_ms.load(Ordering::Relaxed)
             {
+                return;
+            }
+
+            if app_handle.get_webview_window(LOGS_WINDOW_LABEL).is_some() {
+                let app_clone = app_handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+                    let st = app_clone.state::<AppState>();
+                    if st.pinned.load(Ordering::Relaxed)
+                        || st.suppress_blur.load(Ordering::Relaxed)
+                        || st.quitting.load(Ordering::Relaxed)
+                        || now_ms() < st.suppress_blur_until_ms.load(Ordering::Relaxed)
+                    {
+                        return;
+                    }
+                    let main_focused = app_clone
+                        .get_webview_window(MAIN_WINDOW_LABEL)
+                        .and_then(|w| w.is_focused().ok())
+                        .unwrap_or(false);
+                    let logs_focused = app_clone
+                        .get_webview_window(LOGS_WINDOW_LABEL)
+                        .and_then(|w| w.is_focused().ok())
+                        .unwrap_or(false);
+                    if !main_focused && !logs_focused {
+                        hide_popover(&app_clone);
+                    }
+                });
+            } else {
                 hide_popover(&app_handle);
             }
         }
@@ -151,11 +187,11 @@ fn ensure_main_window(app: &AppHandle) -> Option<WebviewWindow> {
         WebviewUrl::App("index.html".into()),
     )
     .title("Process Tracker")
-    .inner_size(420.0, 460.0)
-    .min_inner_size(380.0, 380.0)
-    .resizable(true)
+    .inner_size(440.0, 420.0)
+    .resizable(false)
     .decorations(false)
-    .shadow(true)
+    .transparent(true)
+    .shadow(false)
     .theme(Some(tauri::Theme::Dark))
     .visible(false)
     .skip_taskbar(!pinned)
@@ -163,6 +199,7 @@ fn ensure_main_window(app: &AppHandle) -> Option<WebviewWindow> {
 
     match builder.build() {
         Ok(win) => {
+            apply_app_icon(&win);
             configure_instant_window(&win);
             attach_window_handlers(app, &win);
             Some(win)
@@ -274,6 +311,9 @@ pub async fn graceful_quit(app: &AppHandle) {
 pub fn open_logs_window(app: &AppHandle, process_id: &str) -> Result<(), String> {
     let title = {
         let state = app.state::<AppState>();
+        state
+            .suppress_blur_until_ms
+            .store(now_ms() + 800, Ordering::Relaxed);
         *state.selected_log_process_id.write().unwrap() = Some(process_id.to_string());
         state
             .process_manager
@@ -293,7 +333,7 @@ pub fn open_logs_window(app: &AppHandle, process_id: &str) -> Result<(), String>
         return Ok(());
     }
 
-    let win = WebviewWindowBuilder::new(
+    let mut builder = WebviewWindowBuilder::new(
         app,
         LOGS_WINDOW_LABEL,
         WebviewUrl::App("index.html".into()),
@@ -302,16 +342,72 @@ pub fn open_logs_window(app: &AppHandle, process_id: &str) -> Result<(), String>
     .inner_size(960.0, 640.0)
     .min_inner_size(640.0, 420.0)
     .resizable(true)
-    .decorations(true)
-    .shadow(true)
+    .decorations(false)
+    .transparent(true)
+    .shadow(false)
     .theme(Some(tauri::Theme::Dark))
     .visible(true)
     .skip_taskbar(false)
     .always_on_top(false)
-    .center()
-    .build()
-    .map_err(|e| format!("No se pudo abrir la ventana de logs: {e}"))?;
+    .center();
 
+    if let Ok(icon) = Image::from_bytes(APP_ICON_BYTES) {
+        builder = builder.icon(icon).map_err(|e| e.to_string())?;
+    }
+
+    let win = builder
+        .build()
+        .map_err(|e| format!("No se pudo abrir la ventana de logs: {e}"))?;
+
+    apply_app_icon(&win);
     let _ = win.set_focus();
+    Ok(())
+}
+
+pub fn resize_popover_height(app: &AppHandle, height: f64) -> Result<(), String> {
+    let Some(win) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
+        return Ok(());
+    };
+
+    let clamped_h = height.clamp(360.0, 600.0).round();
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let was_visible = win.is_visible().unwrap_or(false);
+
+    let old_pos = if was_visible {
+        win.outer_position().ok()
+    } else {
+        None
+    };
+    let old_size = if was_visible {
+        win.outer_size().ok()
+    } else {
+        None
+    };
+
+    win.set_size(tauri::Size::Logical(tauri::LogicalSize::new(
+        440.0, clamped_h,
+    )))
+    .map_err(|e| e.to_string())?;
+
+    if let (Some(pos), Some(prev_size)) = (old_pos, old_size) {
+        let new_size = win.outer_size().unwrap_or(tauri::PhysicalSize::new(
+            (440.0 * scale).round() as u32,
+            (clamped_h * scale).round() as u32,
+        ));
+        let delta_h = new_size.height as i32 - prev_size.height as i32;
+        if delta_h != 0 {
+            let mut new_y = pos.y - delta_h;
+            if let Ok(Some(monitor)) = win.current_monitor() {
+                let work = monitor.work_area();
+                let min_y = work.position.y;
+                let max_y = work.position.y + work.size.height as i32 - new_size.height as i32;
+                new_y = new_y.clamp(min_y, max_y.max(min_y));
+            }
+            let _ = win.set_position(tauri::Position::Physical(
+                tauri::PhysicalPosition::new(pos.x, new_y),
+            ));
+        }
+    }
+
     Ok(())
 }

@@ -71,6 +71,8 @@ export const api = {
     invoke<void>("open_logs_window", { processId }),
   getSelectedLogProcess: () =>
     invoke<string | null>("get_selected_log_process"),
+  resizePopoverHeight: (height: number) =>
+    invoke<void>("resize_popover_height", { height }),
   quitApp: () => invoke<void>("quit_app"),
   getMcpStatus: () => invoke<McpStatusInfo>("get_mcp_status"),
 

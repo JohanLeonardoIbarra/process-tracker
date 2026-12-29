@@ -65,10 +65,16 @@ export default function App() {
   const [pinned, setPinned] = useState(false);
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [formNaturalHeight, setFormNaturalHeight] = useState(418);
 
   const cardRef = useRef<HTMLDivElement | null>(null);
+  const headerRef = useRef<HTMLElement | null>(null);
+  const tabsRef = useRef<HTMLDivElement | null>(null);
+  const errorRef = useRef<HTMLDivElement | null>(null);
+  const panelInnerRef = useRef<HTMLDivElement | null>(null);
   const toggleBtnRef = useRef<HTMLButtonElement | null>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastWindowHeightRef = useRef<number>(0);
 
   const showError = useCallback((err: unknown) => {
     setErrorMsg(
@@ -148,6 +154,35 @@ export default function App() {
       setEditingCommand(null);
     }, 230);
   }, [drawerOpen, measureOrigin]);
+
+  // Dynamically sync native popover window height to content (min = form height, max = 600px)
+  const syncPopoverWindowHeight = useCallback(() => {
+    const headerH = headerRef.current?.offsetHeight ?? 64;
+    const tabsH = tabsRef.current?.offsetHeight ?? 48;
+    const errorH = errorRef.current ? errorRef.current.offsetHeight + 8 : 0;
+    const panelH = panelInnerRef.current?.offsetHeight ?? 0;
+
+    // 16px matches pb-4 on the panels scroll area
+    const contentH = Math.ceil(headerH + tabsH + errorH + panelH + 16);
+    const minH = Math.min(600, Math.max(418, formNaturalHeight));
+    const targetH = Math.min(600, Math.max(minH, contentH));
+
+    if (targetH !== lastWindowHeightRef.current) {
+      lastWindowHeightRef.current = targetH;
+      api.resizePopoverHeight(targetH).catch(() => {});
+    }
+  }, [formNaturalHeight]);
+
+  useEffect(() => {
+    syncPopoverWindowHeight();
+    const ro = new ResizeObserver(() => {
+      syncPopoverWindowHeight();
+    });
+    if (panelInnerRef.current) ro.observe(panelInnerRef.current);
+    if (headerRef.current) ro.observe(headerRef.current);
+    if (tabsRef.current) ro.observe(tabsRef.current);
+    return () => ro.disconnect();
+  }, [syncPopoverWindowHeight, activeTab, drawerOpen, errorMsg]);
 
   useEffect(() => {
     refreshAll();
@@ -295,10 +330,11 @@ export default function App() {
   return (
     <div
       ref={cardRef}
-      className="popover-frame flex h-screen w-screen flex-col overflow-hidden text-[#FAFAFA]"
+      className="popover-frame flex h-screen w-screen flex-col overflow-hidden rounded-[24px] text-[#FAFAFA]"
     >
       {/* Popover Header */}
       <header
+        ref={headerRef}
         data-tauri-drag-region
         className="flex shrink-0 items-center justify-between gap-2 px-4 py-4"
       >
@@ -352,6 +388,7 @@ export default function App() {
         folders={library.folders}
         wslDistros={wslDistros}
         editingCommand={editingCommand}
+        onNaturalHeightChange={setFormNaturalHeight}
         onClose={closeDrawer}
         onLaunch={handleLaunchProcess}
         onSaveOnly={handleSaveOnly}
@@ -359,7 +396,7 @@ export default function App() {
       />
 
       {/* Segmented Control (4 sharp tabs with smooth sliding indicator) */}
-      <div className="shrink-0 pb-3">
+      <div ref={tabsRef} className="shrink-0 pb-3">
         <div
           role="tablist"
           aria-label="Secciones de Process Tracker"
@@ -402,6 +439,7 @@ export default function App() {
       {/* Inline Error Banner */}
       {errorMsg && (
         <div
+          ref={errorRef}
           role="alert"
           className="mx-3 mb-2 flex shrink-0 items-center justify-between gap-2 border border-[#FF453A]/35 bg-[#FF453A]/10 px-2.5 py-1.5 text-[11px] text-[#FF8A80]"
         >
@@ -418,7 +456,8 @@ export default function App() {
       )}
 
       {/* Main Panels Scroll Container */}
-      <main className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pb-4">
+      <main className="min-h-0 flex-1 overflow-y-auto pb-4">
+        <div ref={panelInnerRef} className="flex flex-col gap-3">
         {activeTab === "activos" && (
           <div
             role="tabpanel"
@@ -557,6 +596,7 @@ export default function App() {
             />
           </div>
         )}
+        </div>
       </main>
     </div>
   );

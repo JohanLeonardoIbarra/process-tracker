@@ -33,7 +33,7 @@ body,
   margin: 0;
   padding: 0;
   overflow: hidden;
-  background-color: var(--pt-surface);
+  background-color: transparent;
   color: var(--pt-on-surface);
   font-family: var(--font-sans);
   font-size: 13px;
@@ -71,6 +71,7 @@ button:not(:disabled) {
   content: "";
   position: absolute;
   inset: 0;
+  border-radius: inherit;
   pointer-events: none;
   z-index: 50;
   box-shadow:
@@ -161,6 +162,7 @@ button:not(:disabled) {
   position: absolute;
   inset: 0;
   z-index: 30;
+  border-radius: inherit;
   background: linear-gradient(160deg, rgba(22, 22, 26, 0.98) 0%, rgba(7, 7, 9, 0.99) 100%);
   pointer-events: none;
   visibility: hidden;
@@ -169,6 +171,7 @@ button:not(:disabled) {
   transform: scale(var(--sx, 0.18), var(--sy, 0.08));
   transition:
     transform 300ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-radius 300ms cubic-bezier(0.16, 1, 0.3, 1),
     opacity 120ms ease-out,
     visibility 0ms linear 300ms;
   will-change: transform, opacity;
@@ -179,8 +182,10 @@ button:not(:disabled) {
   pointer-events: auto;
   opacity: 1;
   transform: scale(1, 1);
+  border-radius: inherit;
   transition:
     transform 300ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-radius 300ms cubic-bezier(0.16, 1, 0.3, 1),
     opacity 120ms ease-out,
     visibility 0ms linear 0ms;
 }
@@ -190,8 +195,10 @@ button:not(:disabled) {
   pointer-events: none;
   opacity: 0;
   transform: scale(var(--sx, 0.18), var(--sy, 0.08));
+  border-radius: 18px 8px 24px 12px;
   transition:
     transform 220ms cubic-bezier(0.4, 0, 0.8, 0.6),
+    border-radius 220ms ease-in,
     opacity 160ms ease-in 60ms,
     visibility 0ms linear 220ms;
 }
@@ -296,6 +303,14 @@ button:not(:disabled) {
 
 .toggle-create-icon.is-open {
   transform: rotate(45deg);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Legacy scrollbar fallback for older WebKit/Blink */
