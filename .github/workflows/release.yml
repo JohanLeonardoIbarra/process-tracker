@@ -1,0 +1,85 @@
+name: Release
+
+# - Push de un tag vX.Y.Z: compila y deja una release en borrador con el .zip portable.
+# - Ejecución manual: solo compila y sube el .zip como artefacto del run.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Windows portable (x64)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check tag matches app version
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $pkg = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $tauri = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -ne "v$pkg" -or $pkg -ne $tauri) {
+            throw "Tag $env:GITHUB_REF_NAME, package.json $pkg and tauri.conf.json $tauri do not match"
+          }
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install Rust
+        shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build portable bundle
+        run: pnpm run build:portable
+
+      # The WSL test needs an installed distro, which hosted runners do not guarantee.
+      - name: Test
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml -- --skip test_wsl_lifecycle_and_port_detection
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: portable-win64
+          path: release/*.zip
+          if-no-files-found: error
+
+  draft-release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: portable-win64
+          path: dist
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip --draft --verify-tag \
+            --title "$GITHUB_REF_NAME — Windows Portable (x64)" --generate-notes
