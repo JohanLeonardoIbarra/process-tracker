@@ -17,7 +17,7 @@ use tauri::{Emitter, Manager, RunEvent};
 use tokio::sync::Mutex;
 use tray::{
     attach_window_handlers, configure_instant_window, setup_tray, show_popover,
-    update_tray_tooltip, MAIN_WINDOW_LABEL,
+    update_tray_tooltip, LOGS_WINDOW_LABEL, MAIN_WINDOW_LABEL,
 };
 
 pub struct AppState {
@@ -25,6 +25,8 @@ pub struct AppState {
     pub process_manager: Arc<ProcessManager>,
     pub mcp_handle: Mutex<Option<McpServerHandle>>,
     pub wsl_distros_cache: RwLock<Option<Vec<String>>>,
+    pub selected_log_process_id: RwLock<Option<String>>,
+    pub logs_window_lock: Mutex<()>,
     pub pinned: AtomicBool,
     pub suppress_blur: AtomicBool,
     pub quitting: AtomicBool,
@@ -46,6 +48,8 @@ pub fn run() {
         process_manager: Arc::clone(&process_manager),
         mcp_handle: Mutex::new(None),
         wsl_distros_cache: RwLock::new(None),
+        selected_log_process_id: RwLock::new(None),
+        logs_window_lock: Mutex::new(()),
         pinned: AtomicBool::new(false),
         suppress_blur: AtomicBool::new(false),
         quitting: AtomicBool::new(false),
@@ -88,6 +92,8 @@ pub fn run() {
             commands::set_pinned,
             commands::set_suppress_blur,
             commands::hide_window,
+            commands::open_logs_window,
+            commands::get_selected_log_process,
             commands::quit_app,
             commands::get_mcp_status,
         ])
@@ -124,9 +130,12 @@ pub fn run() {
                         if let Some(win) = app_for_events.get_webview_window(MAIN_WINDOW_LABEL) {
                             let _ = win.emit("processes-updated", &list);
                         }
+                        if let Some(win) = app_for_events.get_webview_window(LOGS_WINDOW_LABEL) {
+                            let _ = win.emit("processes-updated", &list);
+                        }
                     }
                     ManagerEvent::LogAppended { process_id, line } => {
-                        if let Some(win) = app_for_events.get_webview_window(MAIN_WINDOW_LABEL) {
+                        if let Some(win) = app_for_events.get_webview_window(LOGS_WINDOW_LABEL) {
                             let _ = win.emit(
                                 "process-log",
                                 ProcessLogEvent { process_id, line },

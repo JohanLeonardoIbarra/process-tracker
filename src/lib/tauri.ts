@@ -33,7 +33,7 @@ export const api = {
   restartProcess: (id: string) =>
     invoke<ManagedProcessSummary>("restart_process", { id }),
   closeProcess: (id: string) => invoke<void>("close_process", { id }),
-  getProcessLogs: (id: string, tail = 400, stream?: string) =>
+  getProcessLogs: (id: string, tail = 2000, stream?: string) =>
     invoke<LogLine[]>("get_process_logs", { id, tail, stream }),
   clearProcessLogs: (id: string) => invoke<void>("clear_process_logs", { id }),
   getWslDistros: () => invoke<string[]>("get_wsl_distros"),
@@ -67,6 +67,10 @@ export const api = {
   setSuppressBlur: (suppress: boolean) =>
     invoke<void>("set_suppress_blur", { suppress }),
   hideWindow: () => invoke<void>("hide_window"),
+  openLogsWindow: (processId: string) =>
+    invoke<void>("open_logs_window", { processId }),
+  getSelectedLogProcess: () =>
+    invoke<string | null>("get_selected_log_process"),
   quitApp: () => invoke<void>("quit_app"),
   getMcpStatus: () => invoke<McpStatusInfo>("get_mcp_status"),
 
@@ -111,4 +115,6 @@ export const api = {
     listen<ProcessLogEvent>("process-log", (ev) => cb(ev.payload)),
   onOpenNewProcessModal: (cb: () => void): Promise<UnlistenFn> =>
     listen<void>("open-new-process-modal", () => cb()),
+  onLogsSelectProcess: (cb: (processId: string) => void): Promise<UnlistenFn> =>
+    listen<string>("logs-select-process", (ev) => cb(ev.payload)),
 };

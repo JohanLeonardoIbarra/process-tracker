@@ -1,5 +1,6 @@
 import type { ManagedProcessSummary } from "../types/process";
 import { ProcessCard } from "./ProcessCard";
+import { ShimmerLabel } from "./ShimmerText";
 
 interface ActiveProcessListProps {
   processes: ManagedProcessSummary[];
@@ -26,23 +27,23 @@ export function ActiveProcessList({
 }: ActiveProcessListProps) {
   if (processes.length === 0) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center px-5 py-8 text-center">
-        <p className="m-0 text-[12px] text-[#5F6B76]">
-          Sin procesos activos
+      <div className="liquid-surface-inner flex flex-col items-center justify-center gap-3 px-6 py-10 text-center">
+        <p className="m-0 text-[12px] text-[#A1A1AA]">
+          Sin procesos activos en ejecución
         </p>
         <button
           type="button"
           onClick={onOpenNewModal}
-          className="mt-2.5 h-7 rounded-[5px] border border-[#0B5A62] bg-[#FFFFFF] px-3 text-[12px] font-semibold text-[#0B5A62] hover:bg-[#E3E9ED] transition-colors"
+          className="kinetic-btn liquid-pill-glass rounded-none px-4 py-1.5 text-[12px] font-medium text-[#FAFAFA]"
         >
-          Lanzar proceso
+          <ShimmerLabel text="Lanzar proceso" />
         </button>
       </div>
     );
   }
 
   return (
-    <div className="flex-1 overflow-y-auto py-0.5">
+    <div className="liquid-surface-inner flex flex-col divide-y divide-white/[0.11] overflow-hidden rounded-none">
       {processes.map((proc) => (
         <ProcessCard
           key={proc.id}

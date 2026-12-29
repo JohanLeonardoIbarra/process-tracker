@@ -5,7 +5,9 @@ use crate::models::{
     UpdateSavedCommandRequest,
 };
 use crate::process_manager::list_wsl_distros;
-use crate::tray::{graceful_quit, hide_popover, MAIN_WINDOW_LABEL};
+use crate::tray::{
+    graceful_quit, hide_popover, open_logs_window as open_logs_win, MAIN_WINDOW_LABEL,
+};
 use crate::AppState;
 use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Manager, State};
@@ -225,6 +227,21 @@ pub fn set_suppress_blur(state: State<'_, AppState>, suppress: bool) {
 #[tauri::command]
 pub fn hide_window(app: AppHandle) {
     hide_popover(&app);
+}
+
+#[tauri::command]
+pub async fn open_logs_window(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    process_id: String,
+) -> Result<(), String> {
+    let _guard = state.logs_window_lock.lock().await;
+    open_logs_win(&app, &process_id)
+}
+
+#[tauri::command]
+pub fn get_selected_log_process(state: State<'_, AppState>) -> Option<String> {
+    state.selected_log_process_id.read().unwrap().clone()
 }
 
 #[tauri::command]

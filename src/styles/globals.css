@@ -1,26 +1,29 @@
 @import "tailwindcss";
 
 :root {
-  --pt-surface: #fafbfc;
-  --pt-white: #ffffff;
-  --pt-hover: #e3e9ed;
-  --pt-subtle: #e9edf1;
-  --pt-border: #dce2e7;
-  --pt-input-border: #8593a0;
-  --pt-btn-border: #c3ccd4;
-  --pt-ink: #17212b;
-  --pt-ink-secondary: #4b5965;
-  --pt-ink-muted: #5f6b76;
-  --pt-ink-disabled: #b4bec6;
-  --pt-accent: #0b5a62;
-  --pt-pause: #8f4700;
-  --pt-error: #a3241b;
-  --font-sans: "IBM Plex Sans", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", "Cascadia Code", Consolas, monospace;
+  color-scheme: dark;
+  --pt-accent: #e4e4e7;
+  --pt-accent-strong: #27272a;
+  --pt-success: #30d158;
+  --pt-warning: #ffd60a;
+  --pt-error: #ff453a;
+  --pt-surface: #09090b;
+  --pt-log-content: #030304;
+  --pt-on-surface: #fafafa;
+  --pt-secondary: #d4d4d8;
+  --pt-muted: #a1a1aa;
+  --pt-outline: rgba(255, 255, 255, 0.22);
+  --pt-outline-variant: rgba(255, 255, 255, 0.11);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.28);
+  --scrollbar-track: transparent;
+  --font-sans: "Inter", "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
 }
 
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
 html,
@@ -31,10 +34,10 @@ body,
   padding: 0;
   overflow: hidden;
   background-color: var(--pt-surface);
-  color: var(--pt-ink);
+  color: var(--pt-on-surface);
   font-family: var(--font-sans);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 13px;
+  line-height: 18px;
   user-select: none;
 }
 
@@ -47,29 +50,292 @@ button:not(:disabled) {
 }
 
 :focus-visible {
-  outline: 2px solid #0b5a62;
+  outline: 2px solid rgba(228, 228, 231, 0.72);
   outline-offset: -2px;
 }
 
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+/* Obsidian Liquid Glass Surfaces */
+.liquid-glass {
+  background: linear-gradient(160deg, rgba(28, 28, 32, 0.96) 0%, rgba(7, 7, 9, 0.99) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
 
-::-webkit-scrollbar-track {
-  background: transparent;
+.popover-frame {
+  position: relative;
+  background: linear-gradient(160deg, rgba(28, 28, 32, 0.96) 0%, rgba(7, 7, 9, 0.99) 100%);
 }
 
-::-webkit-scrollbar-thumb {
-  background: #c3ccd4;
-  border-radius: 9999px;
+.popover-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #8593a0;
+.liquid-surface-inner {
+  background: rgba(5, 5, 7, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+}
+
+.liquid-pill-glass {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.12) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+    0 4px 14px rgba(0, 0, 0, 0.25);
+}
+
+.liquid-pill-glass:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.15) 100%);
+}
+
+.folder-process-glass {
+  background: linear-gradient(160deg, rgba(28, 28, 32, 0.86) 0%, rgba(20, 20, 24, 0.92) 100%);
+}
+
+/* Panel wipe & log reveal */
+@keyframes panelWipe {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.panel-wipe {
+  animation: panelWipe 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Shimmering title & hover-shimmer buttons */
+.shimmer-char {
+  display: inline-block;
+  color: #a1a1aa;
+  animation: shimmerChar 1.8s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 67ms);
+  will-change: color;
+}
+
+.btn-shimmer-char {
+  display: inline-block;
+  color: inherit;
+  will-change: color;
+}
+
+.kinetic-btn {
+  position: relative;
+  transition: border-color 180ms ease, background-color 180ms ease, transform 160ms ease;
+}
+
+.kinetic-btn:hover .btn-shimmer-char,
+.kinetic-btn:focus-visible .btn-shimmer-char {
+  color: #a1a1aa;
+  animation: shimmerChar 1.8s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 67ms);
+}
+
+@keyframes shimmerChar {
+  0%,
+  56%,
+  100% {
+    color: #a1a1aa;
+  }
+  28% {
+    color: #ffffff;
+    text-shadow: 0 0 12px rgba(255, 255, 255, 0.28);
+  }
+}
+
+/* Grow-from-button viscous liquid overlay */
+.liquid-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  background: linear-gradient(160deg, rgba(22, 22, 26, 0.98) 0%, rgba(7, 7, 9, 0.99) 100%);
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transform-origin: var(--origin-x, 86%) var(--origin-y, 7%);
+  transform: scale(var(--sx, 0.18), var(--sy, 0.08));
+  transition:
+    transform 300ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 120ms ease-out,
+    visibility 0ms linear 300ms;
+  will-change: transform, opacity;
+}
+
+.liquid-overlay.is-open {
+  visibility: visible;
+  pointer-events: auto;
+  opacity: 1;
+  transform: scale(1, 1);
+  transition:
+    transform 300ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 120ms ease-out,
+    visibility 0ms linear 0ms;
+}
+
+.liquid-overlay.is-closing {
+  visibility: visible;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(var(--sx, 0.18), var(--sy, 0.08));
+  transition:
+    transform 220ms cubic-bezier(0.4, 0, 0.8, 0.6),
+    opacity 160ms ease-in 60ms,
+    visibility 0ms linear 220ms;
+}
+
+.liquid-overlay-inner {
+  height: 100%;
+  opacity: 0;
+  transition: opacity 160ms ease-out 60ms;
+}
+
+.liquid-overlay.is-open .liquid-overlay-inner {
+  opacity: 1;
+}
+
+.liquid-overlay.is-closing .liquid-overlay-inner {
+  opacity: 0;
+  transition: opacity 100ms ease-in;
+}
+
+/* Row hover sweep & kinetic icon */
+.monolog-row {
+  position: relative;
+  overflow: hidden;
+}
+
+.monolog-row::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 100%);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 400ms cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 0;
+  pointer-events: none;
+}
+
+.monolog-row:hover::before {
+  transform: scaleX(1);
+}
+
+.monolog-row > * {
+  position: relative;
+  z-index: 1;
+}
+
+.monolog-row .proc-dot {
+  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.monolog-row:hover .proc-dot {
+  transform: scale(1.3);
+}
+
+.icon-spin-hover svg {
+  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.icon-spin-hover:hover svg {
+  transform: rotate(180deg);
+}
+
+/* Exclusive Folder Accordion (0fr -> 1fr) */
+.folder-accordion-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.folder-accordion-item.is-open .folder-accordion-body {
+  grid-template-rows: 1fr;
+}
+
+.folder-accordion-inner {
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+}
+
+.folder-accordion-item.is-open .folder-accordion-inner {
+  opacity: 1;
+}
+
+.folder-accordion-chevron {
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.folder-accordion-item.is-open .folder-accordion-chevron {
+  transform: rotate(180deg);
+}
+
+/* Sliding Tab Indicator */
+.tab-indicator {
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+/* Rotating + / x toggle icon */
+.toggle-create-icon {
+  transition: transform 280ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.toggle-create-icon.is-open {
+  transform: rotate(45deg);
+}
+
+/* Legacy scrollbar fallback for older WebKit/Blink */
+@supports not (scrollbar-color: auto) {
+  * {
+    scrollbar-width: auto;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track, transparent);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb, rgba(255, 255, 255, 0.28));
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.42);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .shimmer-char,
+  .kinetic-btn:hover .btn-shimmer-char,
+  .kinetic-btn:focus-visible .btn-shimmer-char {
+    animation: none !important;
+    color: #fafafa !important;
+  }
+
+  .liquid-overlay {
+    transform: none !important;
+    transition: opacity 150ms ease !important;
+  }
+
   *,
   *::before,
   *::after {

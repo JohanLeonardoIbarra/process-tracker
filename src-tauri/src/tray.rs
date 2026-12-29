@@ -9,6 +9,7 @@ use tauri_plugin_positioner::{Position, WindowExt};
 
 pub const TRAY_ID: &str = "main-tray";
 pub const MAIN_WINDOW_LABEL: &str = "main";
+pub const LOGS_WINDOW_LABEL: &str = "logs";
 
 const TRAY_ICON_BYTES: &[u8] = include_bytes!("../icons/tray-icon.png");
 
@@ -150,11 +151,12 @@ fn ensure_main_window(app: &AppHandle) -> Option<WebviewWindow> {
         WebviewUrl::App("index.html".into()),
     )
     .title("Process Tracker")
-    .inner_size(340.0, 330.0)
-    .min_inner_size(310.0, 220.0)
+    .inner_size(420.0, 460.0)
+    .min_inner_size(380.0, 380.0)
     .resizable(true)
     .decorations(false)
     .shadow(true)
+    .theme(Some(tauri::Theme::Dark))
     .visible(false)
     .skip_taskbar(!pinned)
     .always_on_top(true);
@@ -267,4 +269,49 @@ pub async fn graceful_quit(app: &AppHandle) {
 
     state.process_manager.shutdown_all().await;
     app.exit(0);
+}
+
+pub fn open_logs_window(app: &AppHandle, process_id: &str) -> Result<(), String> {
+    let title = {
+        let state = app.state::<AppState>();
+        *state.selected_log_process_id.write().unwrap() = Some(process_id.to_string());
+        state
+            .process_manager
+            .get_process(process_id)
+            .map(|p| format!("Logs — {} · Process Tracker", p.name))
+            .unwrap_or_else(|| "Logs · Process Tracker".to_string())
+    };
+
+    if let Some(win) = app.get_webview_window(LOGS_WINDOW_LABEL) {
+        let _ = win.set_title(&title);
+        if win.is_minimized().unwrap_or(false) {
+            let _ = win.unminimize();
+        }
+        let _ = win.show();
+        let _ = win.set_focus();
+        let _ = win.emit("logs-select-process", process_id);
+        return Ok(());
+    }
+
+    let win = WebviewWindowBuilder::new(
+        app,
+        LOGS_WINDOW_LABEL,
+        WebviewUrl::App("index.html".into()),
+    )
+    .title(&title)
+    .inner_size(960.0, 640.0)
+    .min_inner_size(640.0, 420.0)
+    .resizable(true)
+    .decorations(true)
+    .shadow(true)
+    .theme(Some(tauri::Theme::Dark))
+    .visible(true)
+    .skip_taskbar(false)
+    .always_on_top(false)
+    .center()
+    .build()
+    .map_err(|e| format!("No se pudo abrir la ventana de logs: {e}"))?;
+
+    let _ = win.set_focus();
+    Ok(())
 }

@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
+import { Check, ChevronDown } from "lucide-react";
 import { api } from "../lib/tauri";
 import type { AppSettings, McpStatusInfo } from "../types/process";
 
 interface SettingsViewProps {
   settings: AppSettings;
   mcpStatus: McpStatusInfo | null;
-  onClose: () => void;
   onSaveSettings: (next: AppSettings) => Promise<void>;
   onQuitApp: () => void;
 }
@@ -13,7 +13,6 @@ interface SettingsViewProps {
 export function SettingsView({
   settings,
   mcpStatus,
-  onClose,
   onSaveSettings,
   onQuitApp,
 }: SettingsViewProps) {
@@ -34,16 +33,11 @@ export function SettingsView({
     api.getAutostartEnabled().then(setAutostart).catch(() => {});
   }, []);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   const numericPort = Math.min(65535, Math.max(1024, Number(puerto) || 47831));
   const bridgePath = mcpStatus?.bridge_path ?? "process-tracker-mcp.exe";
+  const isStdio = transporte === "stdio";
+  const isRunning = Boolean(mcpStatus?.running && activo);
+
   const conexion =
     transporte === "http"
       ? `http://127.0.0.1:${numericPort}/mcp`
@@ -52,7 +46,14 @@ export function SettingsView({
   const jsonSnippet =
     transporte === "http"
       ? JSON.stringify(
-          { mcpServers: { "process-tracker": { url: `http://127.0.0.1:${numericPort}/mcp` } } },
+          {
+            mcpServers: {
+              "process-tracker": {
+                type: "http",
+                url: `http://127.0.0.1:${numericPort}/mcp`,
+              },
+            },
+          },
           null,
           2
         )
@@ -83,47 +84,36 @@ export function SettingsView({
     try {
       await navigator.clipboard.writeText(text);
       setCopiedMode(mode);
-      setTimeout(() => setCopiedMode(null), 1500);
+      setTimeout(() => setCopiedMode(null), 1400);
     } catch {
       // Ignore
     }
   };
 
   return (
-    <div role="dialog" aria-label="Servidor MCP" className="flex flex-1 flex-col overflow-hidden bg-[#FAFBFC]">
-      {/* Exact 32px modal header */}
-      <div
-        data-tauri-drag-region
-        className="flex h-8 shrink-0 items-center justify-between border-b border-[#DCE2E7] pl-2.5"
-      >
-        <h2 className="m-0 text-[12px] font-semibold leading-4 text-[#17212B]">
-          Servidor MCP
-        </h2>
-        <button
-          type="button"
-          aria-label="Cerrar"
-          onClick={onClose}
-          className="flex h-8 w-8 items-center justify-center border-0 bg-[#FAFBFC] text-[#4B5965] hover:bg-[#E3E9ED] transition-colors"
-        >
-          <svg
-            aria-hidden="true"
-            width="12"
-            height="12"
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-          >
-            <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
-          </svg>
-        </button>
-      </div>
+    <div className="panel-wipe flex flex-col">
+      <div className="liquid-surface-inner flex flex-col gap-3 rounded-none p-3">
+        {/* Header: Servidor MCP + Status pill */}
+        <div className="flex items-center justify-between border-b border-white/[0.11] pb-2">
+          <span className="text-[14px] font-semibold leading-5 tracking-[-0.01em] text-[#FAFAFA]">
+            Servidor MCP
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-none border border-white/[0.11] bg-white/[0.06] px-2 py-0.5 text-[12px] font-medium text-[#FAFAFA]">
+            <span
+              aria-hidden="true"
+              className={`h-1.5 w-1.5 rounded-full ${
+                isRunning
+                  ? "bg-[#30D158] shadow-[0_0_6px_rgba(48,209,88,0.65)]"
+                  : "bg-[#A1A1AA]"
+              }`}
+            />
+            <span>{isRunning ? "Activo" : "Inactivo"}</span>
+          </span>
+        </div>
 
-      <div className="flex flex-1 flex-col gap-2 overflow-y-auto p-2">
-        {/* Exact Row 1: Activo + Transporte + Puerto */}
-        <div className="flex items-center gap-1.5">
-          <label className="flex h-7 flex-1 cursor-pointer items-center gap-1.5 text-[12px] text-[#17212B]">
+        {/* Row 1: Activo checkbox + Transport select + Port input */}
+        <div className="flex items-center justify-between gap-2">
+          <label className="inline-flex cursor-pointer select-none items-center gap-2">
             <input
               type="checkbox"
               checked={activo}
@@ -132,30 +122,52 @@ export function SettingsView({
                 setActivo(next);
                 persist({ mcp_enabled: next });
               }}
-              className="m-0 h-3.5 w-3.5 accent-[#0B5A62]"
+              className="peer sr-only"
             />
-            <span>Activo</span>
+            <span
+              aria-hidden="true"
+              className="inline-flex h-4 w-4 items-center justify-center rounded-none border border-white/[0.11] bg-white/[0.06] text-[#FAFAFA] transition-colors peer-checked:border-white/40 peer-checked:bg-white/[0.18] peer-focus-visible:outline peer-focus-visible:outline-1 peer-focus-visible:outline-[#E4E4E7]"
+            >
+              <Check
+                className={`h-3 w-3 transition-opacity ${
+                  activo ? "opacity-100" : "opacity-0"
+                }`}
+              />
+            </span>
+            <span className="text-[12px] font-medium text-[#FAFAFA]">
+              Activo
+            </span>
           </label>
 
-          <select
-            aria-label="Transporte"
-            value={transporte}
-            onChange={(e) => {
-              setTransporte(e.target.value as "http" | "stdio");
-              setCopiedMode(null);
-            }}
-            className="h-7 rounded-[5px] border border-[#8593A0] bg-[#FFFFFF] px-1.5 text-[12px] text-[#17212B]"
-          >
-            <option value="http">HTTP</option>
-            <option value="stdio">stdio</option>
-          </select>
+          <div className="flex items-center gap-1.5">
+            <div className="relative">
+              <select
+                aria-label="Protocolo MCP"
+                value={transporte}
+                onChange={(e) => {
+                  setTransporte(e.target.value as "http" | "stdio");
+                  setCopiedMode(null);
+                }}
+                className="cursor-pointer appearance-none rounded-none border border-white/[0.11] bg-white/[0.06] py-1.5 pl-2.5 pr-7 text-[12px] font-medium text-[#FAFAFA] focus:border-[#E4E4E7] focus:outline-none"
+              >
+                <option value="http" className="bg-[#141418] text-[#FAFAFA]">
+                  HTTP
+                </option>
+                <option value="stdio" className="bg-[#141418] text-[#FAFAFA]">
+                  STDIO
+                </option>
+              </select>
+              <ChevronDown
+                className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#A1A1AA]"
+                aria-hidden="true"
+              />
+            </div>
 
-          {transporte === "http" && (
             <input
               type="text"
               inputMode="numeric"
-              aria-label="Puerto"
-              title="Puerto"
+              aria-label="Puerto MCP"
+              disabled={isStdio}
               value={puerto}
               onChange={(e) =>
                 setPuerto(e.target.value.replace(/\D/g, "").slice(0, 5))
@@ -165,45 +177,57 @@ export function SettingsView({
                   persist({ mcp_port: numericPort });
                 }
               }}
-              className="font-mono-code h-7 w-14 rounded-[5px] border border-[#8593A0] bg-[#FFFFFF] px-2 text-[12px] text-[#17212B]"
+              className={`font-mono-code w-[74px] rounded-none border border-white/[0.11] bg-white/[0.06] px-2 py-1.5 text-center text-[12px] tabular-nums text-[#FAFAFA] focus:border-[#E4E4E7] focus:outline-none ${
+                isStdio ? "opacity-40" : ""
+              }`}
             />
-          )}
+          </div>
         </div>
 
-        {/* Exact Row 2: Connection bar with Copiar */}
-        <div className="flex h-7 items-center rounded-[5px] bg-[#E9EDF1] pl-2">
+        {/* Row 2: Endpoint URL + Copiar */}
+        <div
+          className={`flex items-center justify-between gap-2 border border-white/[0.11] bg-white/[0.05] px-2.5 py-2 transition-opacity ${
+            !activo ? "opacity-50" : ""
+          }`}
+        >
           <span
             title={conexion}
-            className="font-mono-code flex-1 min-w-0 truncate text-[12px] text-[#17212B] select-text"
+            className="font-mono-code min-w-0 flex-1 truncate text-[12px] text-[#FAFAFA] select-all"
           >
             {conexion}
           </span>
           <button
             type="button"
             onClick={() => copyValue("conn", conexion)}
-            className="h-7 shrink-0 rounded-[5px] border-0 bg-[#E9EDF1] px-2 text-[12px] font-medium text-[#0B5A62] hover:bg-[#E3E9ED] transition-colors"
+            className={`shrink-0 rounded-none border-0 bg-transparent px-1.5 py-0.5 text-[12px] font-medium transition-colors hover:bg-white/10 ${
+              copiedMode === "conn"
+                ? "text-[#30D158]"
+                : "text-[#E4E4E7] hover:text-white"
+            }`}
           >
             {copiedMode === "conn" ? "Copiado" : "Copiar"}
           </button>
         </div>
 
-        {/* Copy full MCP JSON snippet */}
-        <div className="flex items-center justify-between pt-0.5">
-          <span className="text-[11px] text-[#5F6B76]">
+        {/* Row 3: Configuración JSON + Copiar JSON */}
+        <div className="flex items-center justify-between gap-2 border-t border-white/[0.11] pt-2">
+          <span className="text-[12px] text-[#A1A1AA]">
             Configuración JSON ({transporte})
           </span>
           <button
             type="button"
             onClick={() => copyValue("json", jsonSnippet)}
-            className="h-6 rounded-[5px] border border-[#C3CCD4] bg-[#FFFFFF] px-2 text-[11px] font-medium text-[#0B5A62] hover:bg-[#E3E9ED] transition-colors"
+            className={`rounded-none border border-white/[0.11] bg-white/[0.06] px-2.5 py-1.5 text-[12px] font-medium hover:bg-white/10 transition-colors ${
+              copiedMode === "json" ? "text-[#30D158]" : "text-[#FAFAFA]"
+            }`}
           >
-            {copiedMode === "json" ? "JSON copiado" : "Copiar JSON"}
+            {copiedMode === "json" ? "Copiado" : "Copiar JSON"}
           </button>
         </div>
 
-        {/* Compact app preferences */}
-        <div className="mt-1 border-t border-[#DCE2E7] pt-2 space-y-1.5">
-          <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-[#4B5965]">
+        {/* Compact App Preferences */}
+        <div className="flex flex-col gap-2 border-t border-white/[0.11] pt-2.5">
+          <label className="inline-flex cursor-pointer select-none items-center gap-2">
             <input
               type="checkbox"
               checked={idleUnload}
@@ -212,12 +236,24 @@ export function SettingsView({
                 setIdleUnload(next);
                 persist({ idle_unload_webview: next });
               }}
-              className="m-0 h-3.5 w-3.5 accent-[#0B5A62]"
+              className="peer sr-only"
             />
-            <span>Bajo consumo al ocultar ({settings.idle_unload_secs}s)</span>
+            <span
+              aria-hidden="true"
+              className="inline-flex h-4 w-4 items-center justify-center rounded-none border border-white/[0.11] bg-white/[0.06] text-[#FAFAFA] transition-colors peer-checked:border-white/40 peer-checked:bg-white/[0.18]"
+            >
+              <Check
+                className={`h-3 w-3 transition-opacity ${
+                  idleUnload ? "opacity-100" : "opacity-0"
+                }`}
+              />
+            </span>
+            <span className="text-[12px] text-[#D4D4D8]">
+              Bajo consumo al ocultar ({settings.idle_unload_secs}s)
+            </span>
           </label>
 
-          <label className="flex cursor-pointer items-center gap-1.5 text-[12px] text-[#4B5965]">
+          <label className="inline-flex cursor-pointer select-none items-center gap-2">
             <input
               type="checkbox"
               checked={autostart}
@@ -229,17 +265,29 @@ export function SettingsView({
                   // Ignore
                 }
               }}
-              className="m-0 h-3.5 w-3.5 accent-[#0B5A62]"
+              className="peer sr-only"
             />
-            <span>Iniciar con Windows</span>
+            <span
+              aria-hidden="true"
+              className="inline-flex h-4 w-4 items-center justify-center rounded-none border border-white/[0.11] bg-white/[0.06] text-[#FAFAFA] transition-colors peer-checked:border-white/40 peer-checked:bg-white/[0.18]"
+            >
+              <Check
+                className={`h-3 w-3 transition-opacity ${
+                  autostart ? "opacity-100" : "opacity-0"
+                }`}
+              />
+            </span>
+            <span className="text-[12px] text-[#D4D4D8]">
+              Iniciar con Windows
+            </span>
           </label>
         </div>
 
-        <div className="mt-auto flex justify-end border-t border-[#DCE2E7] pt-2">
+        <div className="flex justify-end border-t border-white/[0.11] pt-2.5">
           <button
             type="button"
             onClick={onQuitApp}
-            className="h-7 rounded-[5px] border border-[#C3CCD4] bg-[#FFFFFF] px-2.5 text-[11px] font-medium text-[#A3241B] hover:bg-[#E3E9ED] transition-colors"
+            className="rounded-none border border-white/[0.11] bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-[#FF453A] hover:bg-[#FF453A]/15 transition-colors"
           >
             Salir de Process Tracker
           </button>
